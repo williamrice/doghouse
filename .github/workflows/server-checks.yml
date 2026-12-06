@@ -1,15 +1,34 @@
-name: CI
+name: Server checks
 
 on:
+  workflow_call:
   pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.dockerignore'
+      - '.github/workflows/server-checks.yml'
+      - '.github/workflows/release.yml'
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.dockerignore'
+      - '.github/workflows/server-checks.yml'
+      - '.github/workflows/release.yml'
 
 permissions:
   contents: read
 
+concurrency:
+  group: server-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' || github.event_name == 'pull_request' }}
+
 jobs:
   backend:
+    name: Backend lint, types, and PostgreSQL tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -40,21 +59,6 @@ jobs:
       - run: uv run --locked pytest
         env:
           DOGHOUSE_TEST_DATABASE_DSN: >-
-            host=127.0.0.1 port=${{ job.services.postgres.ports[5432] }}
+            host=127.0.0.1 port=${{ job.services.postgres.ports['5432'] }}
             dbname=doghouse_test user=doghouse_test password=ci-only-password
       - run: docker compose --env-file .env.example config --quiet
-
-  firmware:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version: "3.13"
-      - run: python -m pip install platformio
-      - run: pio run -e nodemcuv2
-        working-directory: firmware
-        env:
-          PLATFORMIO_BUILD_FLAGS: -D DOGHOUSE_BUILD_WITH_PLACEHOLDERS

@@ -13,7 +13,7 @@ from psycopg.conninfo import conninfo_to_dict
 
 from doghouse.accounts import provision_account
 from doghouse.config import Settings
-from doghouse.main import app
+from doghouse.dashboard_server import app
 
 
 def test_household_sign_in_and_revocation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,6 +57,9 @@ def test_household_sign_in_and_revocation(monkeypatch: pytest.MonkeyPatch) -> No
         app, base_url="https://doghouse.test", follow_redirects=False
     ) as client:
         assert client.get("/").headers["location"] == "/login"
+        assert client.post("/api/v1/telemetry", json={}).status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+        assert client.get("/health/ready").status_code == 200
         unauthenticated = client.get(
             "/dashboard/conditions", headers={"HX-Request": "true"}
         )

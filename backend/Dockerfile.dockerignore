@@ -1,0 +1,16 @@
+**
+!backend
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/src
+!backend/src/**
+!backend/migrations
+!backend/migrations/**
+!frontend
+!frontend/**
+**/__pycache__
+**/*.py[cod]
+**/.env
+**/.env.*
+**/secrets.h

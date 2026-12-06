@@ -145,3 +145,10 @@ and receipt. It displays `unknown` when the device had no timestamp.
 `storage_ms` measures the database operation, including pool acquisition and
 commit on success. Rejected requests and storage failures log a reason without
 logging device tokens, request bodies, or measurements.
+
+## Server image and releases
+
+A pushed `vMAJOR.MINOR.PATCH` tag triggers CI and publishes a versioned Linux
+AMD64 image to the private GitHub Container Registry. See the
+[server release and Warhome handoff](docs/deployment.md) for local image checks
+and deployment details.

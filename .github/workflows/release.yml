@@ -1,0 +1,74 @@
+name: Server release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  server-checks:
+    name: Verify server
+    uses: ./.github/workflows/server-checks.yml
+
+  publish:
+    name: Build, smoke-test, and publish to GHCR
+    needs: server-checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-test the versioned image
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Release tags must use vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+
+          repository="${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/$repository:$GITHUB_REF_NAME"
+          docker build --platform linux/amd64 --file backend/Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image" .
+          ./backend/scripts/check-image.sh "$image"
+
+      - name: Publish to private GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repository="${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/$repository:$GITHUB_REF_NAME"
+
+          require_private() {
+            status="$(curl --silent --show-error --max-time 20 --output /dev/null \
+              --write-out '%{http_code}' --get https://ghcr.io/token \
+              --data-urlencode service=ghcr.io \
+              --data-urlencode "scope=repository:$repository:pull")"
+            case "$status" in
+              401|403|404) ;;
+              200) echo "::error::GHCR grants anonymous pull access to $repository"; return 1 ;;
+              *) echo "::error::Could not verify GHCR privacy (HTTP $status)"; return 1 ;;
+            esac
+          }
+
+          # New GHCR packages start private. Refuse to publish to a public package.
+          require_private
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker push "$image"
+          require_private
+          printf 'Published private image `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"

@@ -1,30 +1,23 @@
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request, Security
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.staticfiles import StaticFiles
 from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
-from doghouse.auth import SignInRequired, configure_auth, sign_in_required
-from doghouse.auth import router as auth_router
-from doghouse.config import Settings
-from doghouse.dashboard import router as dashboard_router
+from doghouse.dashboard import install_dashboard
 from doghouse.database.telemetry import (
     ReadingConflict,
     UnauthorizedDevice,
-    configure_connection,
     store_reading,
 )
+from doghouse.runtime import lifespan
 from doghouse.telemetry import TelemetryReading
-from doghouse.web_templates import FRONTEND
 
 logger = logging.getLogger("uvicorn.error.doghouse")
 bearer_token = HTTPBearer(auto_error=False)
@@ -32,38 +25,8 @@ database_errors = (Error, PoolTimeout, TooManyRequests)
 max_telemetry_bytes = 4096
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    settings = Settings()
-    app.state.display_timezone = ZoneInfo(settings.display_timezone)
-    app.state.dashboard_auth = await configure_auth(
-        settings.session_secret.get_secret_value() if settings.session_secret else None,
-        settings.session_cookie_secure,
-    )
-    async with AsyncConnectionPool(
-        settings.require_database_dsn(),
-        open=False,
-        min_size=1,
-        max_size=4,
-        max_waiting=16,
-        timeout=3,
-        kwargs={"connect_timeout": 3},
-        configure=configure_connection,
-        name="doghouse-telemetry",
-    ) as pool:
-        app.state.pool = pool
-        yield
-
-
 app = FastAPI(title="Doghouse Monitor", lifespan=lifespan)
-app.mount(
-    "/static",
-    StaticFiles(directory=FRONTEND / "static", check_dir=False),
-    name="dashboard-static",
-)
-app.include_router(dashboard_router)
-app.include_router(auth_router)
-app.add_exception_handler(SignInRequired, sign_in_required)
+install_dashboard(app)
 
 
 @app.middleware("http")

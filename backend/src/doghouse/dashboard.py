@@ -4,15 +4,17 @@ from typing import Annotated
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
-from doghouse.auth import Session, require_session
+from doghouse.auth import Session, SignInRequired, require_session, sign_in_required
+from doghouse.auth import router as auth_router
 from doghouse.database.dashboard import DashboardReadings, HistoryBucket, read_dashboard
 from doghouse.telemetry import Identifier
-from doghouse.web_templates import templates
+from doghouse.web_templates import FRONTEND, templates
 
 router = APIRouter()
 INDOOR_FRESHNESS = timedelta(minutes=5)
@@ -220,3 +222,14 @@ async def conditions(
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+def install_dashboard(app: FastAPI) -> None:
+    app.mount(
+        "/static",
+        StaticFiles(directory=FRONTEND / "static", check_dir=False),
+        name="dashboard-static",
+    )
+    app.include_router(router)
+    app.include_router(auth_router)
+    app.add_exception_handler(SignInRequired, sign_in_required)

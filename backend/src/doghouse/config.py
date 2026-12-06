@@ -1,9 +1,12 @@
+from pathlib import Path
+
 from psycopg import ProgrammingError
 from psycopg.conninfo import make_conninfo
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MAX_PASSWORD_LENGTH = 128
+CONTAINER_SECRETS = Path("/run/secrets")
 
 
 class Settings(BaseSettings):
@@ -13,6 +16,7 @@ class Settings(BaseSettings):
         env_prefix="DOGHOUSE_",
         env_file=".env",
         env_file_encoding="utf-8",
+        secrets_dir=CONTAINER_SECRETS if CONTAINER_SECRETS.is_dir() else None,
         extra="ignore",
         hide_input_in_errors=True,
     )
