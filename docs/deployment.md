@@ -14,24 +14,25 @@ has no matching changes.
 
 ## Release the image
 
-From the repository root, build and check a local image with:
+From the repository root, build a local image with:
 
 ```bash
 docker build --platform linux/amd64 -f backend/Dockerfile -t doghouse:local .
-./backend/scripts/check-image.sh doghouse:local
 ```
 
 Push an annotated `vMAJOR.MINOR.PATCH` Git tag on the reviewed release commit.
-The release workflow reruns the server checks on the tagged commit, builds a
-Linux AMD64 server image, and smoke-tests
-the installed app, templates, worker command, and migrations. It publishes
-`ghcr.io/williamrice/doghouse:<tag>` with the Git tag as its image tag. It refuses
-to push if the package permits anonymous pull access. Publish a new version tag
-for each new release. GitHub creates new GHCR packages as private. Give the
-identity behind Warhome's existing GHCR credentials package `Read` access.
-Follow the existing protected Docker configuration at
-`/srv/warhome/secrets/ghcr` with pull-only `read:packages` credentials.
-Tagging and publishing do not deploy anything.
+The release workflow runs the standard server checks on the tagged commit,
+then builds a Linux AMD64 server image. It publishes
+`ghcr.io/williamrice/doghouse:<tag>` with the Git tag as its image tag. Publish a
+new version tag for each new release.
+
+Manage GHCR visibility in GitHub's Package settings. Doghouse requires a private
+package. Check the visibility there before deploying an image to Warhome. GitHub
+requires replacing a public package to restore private access. Give the identity
+behind Warhome's existing GHCR credentials package `Read` access. Warhome pulls
+with its protected Docker configuration at `/srv/warhome/secrets/ghcr` and
+pull-only `read:packages` credentials. Tagging and publishing do not deploy
+anything.
 
 ## Handoff for the Warhome infra agent
 

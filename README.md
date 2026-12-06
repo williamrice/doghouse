@@ -53,7 +53,7 @@ uv run --locked pyright
 uv run --locked pytest
 ```
 
-The PostgreSQL smoke test runs when `DOGHOUSE_TEST_DATABASE_DSN` points to a fresh, disposable PostgreSQL 18 database. It applies migrations and leaves test rows there. CI supplies a disposable database automatically.
+The PostgreSQL integration tests run when `DOGHOUSE_TEST_DATABASE_DSN` points to a fresh, disposable PostgreSQL 18 database. They apply migrations and leave test rows there. CI supplies a disposable database automatically.
 
 From `backend/`, validate Compose with `docker compose --env-file .env.example config --quiet`. The [hardware setup](docs/hardware.md) shows the firmware build command used by CI.
 
