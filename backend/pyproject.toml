@@ -3,7 +3,11 @@ name = "doghouse"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.165.2",
+    "psycopg[binary,pool]>=3.3.9",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -14,6 +18,7 @@ build-backend = "uv_build"
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
+reportDeprecated = "error"
 
 [dependency-groups]
 dev = [

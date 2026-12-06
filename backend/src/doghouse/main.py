@@ -1,28 +1,138 @@
+import logging
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Request, Security
+from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from psycopg import Error
+from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
-app = FastAPI(title="Doghouse Monitor")
+from doghouse.config import Settings
+from doghouse.database.telemetry import (
+    ReadingConflict,
+    UnauthorizedDevice,
+    configure_connection,
+    store_reading,
+)
+from doghouse.telemetry import TelemetryReading
+
+logger = logging.getLogger(__name__)
+bearer_token = HTTPBearer(auto_error=False)
+database_errors = (Error, PoolTimeout, TooManyRequests)
+max_telemetry_bytes = 4096
 
 
-class TelemetryReading(BaseModel):
-    device_id: str
-    sensor_model: str
-    temperature_celsius: float = Field(ge=-40, le=125)
-    humidity_percent: float = Field(ge=0, le=100)
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    settings = Settings()
+    async with AsyncConnectionPool(
+        settings.require_database_dsn(),
+        open=False,
+        min_size=1,
+        max_size=4,
+        max_waiting=16,
+        timeout=3,
+        kwargs={"connect_timeout": 3},
+        configure=configure_connection,
+        name="doghouse-telemetry",
+    ) as pool:
+        app.state.pool = pool
+        yield
 
 
-@app.post("/api/v1/telemetry")
-def receive_telemetry(reading: TelemetryReading) -> dict[str, bool]:
-    fahrenheit = reading.temperature_celsius * 1.8 + 32
+app = FastAPI(title="Doghouse Monitor", lifespan=lifespan)
 
-    print(
-        f"[{datetime.now(UTC).isoformat()}] "
-        f"{reading.device_id} | "
-        f"Temperature: {fahrenheit:.1f} F | "
-        f"Humidity: {reading.humidity_percent:.1f}%",
-        flush=True,
-    )
+
+@app.middleware("http")
+async def limit_telemetry_body(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    if request.method == "POST" and request.url.path.rstrip("/") == "/api/v1/telemetry":
+        content_length = request.headers.get("content-length", "")
+        if (
+            "transfer-encoding" in request.headers
+            or not content_length.isascii()
+            or not content_length.isdecimal()
+        ):
+            return JSONResponse(
+                {"detail": "A valid Content-Length is required"}, status_code=411
+            )
+        if len(content_length) > 10 or int(content_length) > max_telemetry_bytes:
+            return JSONResponse(
+                {"detail": "Telemetry body is too large"}, status_code=413
+            )
+    return await call_next(request)
+
+
+@app.get("/health/live")
+async def liveness() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def readiness(request: Request) -> dict[str, str]:
+    pool: AsyncConnectionPool = request.app.state.pool
+    try:
+        async with pool.connection() as conn:
+            cursor = await conn.execute(
+                """
+                SELECT NOT current_setting('transaction_read_only')::boolean
+                    AND has_table_privilege('sensor_readings', 'SELECT')
+                    AND has_table_privilege('sensor_readings', 'INSERT')
+                    AND has_column_privilege('devices', 'device_id', 'SELECT')
+                    AND has_column_privilege('devices', 'token_digest', 'SELECT')
+                    AND has_any_column_privilege('devices', 'UPDATE')
+                """
+            )
+            if await cursor.fetchone() != (True,):
+                raise HTTPException(status_code=503, detail="Database is not ready")
+    except database_errors as exc:
+        raise HTTPException(status_code=503, detail="Database is not ready") from exc
+    return {"status": "ok"}
+
+
+@app.post(
+    "/api/v1/telemetry",
+    responses={
+        401: {"description": "Missing or invalid device credential"},
+        409: {"description": "Reading ID already has a different payload"},
+        411: {"description": "Content-Length required"},
+        413: {"description": "Telemetry body exceeds 4 KiB"},
+        503: {"description": "Telemetry storage unavailable"},
+    },
+)
+async def receive_telemetry(
+    request: Request,
+    reading: TelemetryReading,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer_token)],
+) -> dict[str, bool]:
+    pool: AsyncConnectionPool = request.app.state.pool
+    received_at = datetime.now(UTC)
+    if credentials is None:
+        raise unauthorized()
+    try:
+        await store_reading(pool, reading, credentials.credentials, received_at)
+    except UnauthorizedDevice as exc:
+        raise unauthorized() from exc
+    except ReadingConflict as exc:
+        raise HTTPException(
+            status_code=409, detail="Reading ID already exists with different data"
+        ) from exc
+    except database_errors as exc:
+        logger.warning("Telemetry storage unavailable (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=503, detail="Telemetry storage unavailable"
+        ) from exc
 
     return {"accepted": True}
+
+
+def unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=401,
+        detail="Invalid device credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
