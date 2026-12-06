@@ -13,8 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
+from doghouse.auth import SignInRequired, configure_auth, sign_in_required
+from doghouse.auth import router as auth_router
 from doghouse.config import Settings
-from doghouse.dashboard import FRONTEND
 from doghouse.dashboard import router as dashboard_router
 from doghouse.database.telemetry import (
     ReadingConflict,
@@ -23,6 +24,7 @@ from doghouse.database.telemetry import (
     store_reading,
 )
 from doghouse.telemetry import TelemetryReading
+from doghouse.web_templates import FRONTEND
 
 logger = logging.getLogger("uvicorn.error.doghouse")
 bearer_token = HTTPBearer(auto_error=False)
@@ -34,6 +36,10 @@ max_telemetry_bytes = 4096
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = Settings()
     app.state.display_timezone = ZoneInfo(settings.display_timezone)
+    app.state.dashboard_auth = await configure_auth(
+        settings.session_secret.get_secret_value() if settings.session_secret else None,
+        settings.session_cookie_secure,
+    )
     async with AsyncConnectionPool(
         settings.require_database_dsn(),
         open=False,
@@ -56,6 +62,8 @@ app.mount(
     name="dashboard-static",
 )
 app.include_router(dashboard_router)
+app.include_router(auth_router)
+app.add_exception_handler(SignInRequired, sign_in_required)
 
 
 @app.middleware("http")

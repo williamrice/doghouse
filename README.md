@@ -88,6 +88,31 @@ jobs. After resolving the cause, enqueue a replay with
 `./scripts/start-worker.sh --replay JOB_ID`. A completed slot is skipped. A previously uncollected slot
 records the actual time of retrieval.
 
+## Set up dashboard accounts
+
+Set `DOGHOUSE_SESSION_SECRET` in `backend/.env` to a private value generated
+with `openssl rand -hex 32`. For local testing over plain HTTP only, set
+`DOGHOUSE_SESSION_COOKIE_SECURE=false`. Keep secure cookies enabled when
+serving the dashboard over HTTPS.
+
+From `backend/`, apply migrations and provision accounts:
+
+```bash
+./scripts/run-migration.sh
+uv run --locked python -m doghouse.accounts seed-admin admin
+uv run --locked python -m doghouse.accounts create-user household
+```
+
+Both commands prompt for passwords. The default minimum is 15 characters and
+the maximum is 128. For local testing, set `DOGHOUSE_MIN_PASSWORD_LENGTH=8`
+in `backend/.env`. Re-running the admin seed preserves the existing account and password. The dashboard has
+no public signup. A session lasts one hour, and sign-out invalidates it
+immediately. ESP8266 telemetry still uses its device token.
+
+When deploying behind Caddy, expose the dashboard routes, `GET /login`, and
+`POST /login` and `POST /logout`. Trust forwarded client addresses only from
+the configured reverse proxy so per-client login limits use the correct address.
+
 ## Open the dashboard
 
 Apply migrations with `./backend/scripts/run-migration.sh` and start the API.
@@ -97,9 +122,10 @@ For phone access, bind the API to your PC's trusted LAN address:
 ./backend/scripts/start-api.sh --host <PC_LAN_IP>
 ```
 
-On your phone, join the same LAN and open `http://<PC_LAN_IP>:8080/`.
-The dashboard uses the existing database and has local LAN access without a
-sign-in. The weather worker can run independently. The browser loads Chart.js and HTMX from jsDelivr. The dashboard's own styles
+For this local HTTP test, set `DOGHOUSE_SESSION_COOKIE_SECURE=false` before
+starting the API. On your phone, join the same LAN and open
+`http://<PC_LAN_IP>:8080/`.
+The dashboard requires a household account. The weather worker can run independently. The browser loads Chart.js and HTMX from jsDelivr. The dashboard's own styles
 and scripts are served by FastAPI.
 
 The 24-hour, 7-day, and 30-day views show temperature and humidity history.

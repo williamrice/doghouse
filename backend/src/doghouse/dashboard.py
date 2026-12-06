@@ -1,21 +1,19 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
+from doghouse.auth import Session, require_session
 from doghouse.database.dashboard import DashboardReadings, HistoryBucket, read_dashboard
 from doghouse.telemetry import Identifier
+from doghouse.web_templates import templates
 
-FRONTEND = Path(__file__).resolve().parents[3] / "frontend"
-templates = Jinja2Templates(directory=FRONTEND / "templates")
 router = APIRouter()
 INDOOR_FRESHNESS = timedelta(minutes=5)
 OUTDOOR_FRESHNESS = timedelta(minutes=30)
@@ -153,6 +151,7 @@ def view_data(
 @router.get("/", response_class=HTMLResponse, include_in_schema=False, name="dashboard")
 async def dashboard(
     request: Request,
+    session: Annotated[Session, Depends(require_session)],
     period: Annotated[str, Query(pattern="^(day|week|month)$")] = "day",
     device: Identifier | None = None,
 ) -> HTMLResponse:
@@ -172,7 +171,7 @@ async def dashboard(
         return templates.TemplateResponse(
             request=request,
             name="dashboard.html",
-            context={"unavailable": True},
+            context={"unavailable": True, "sign_out_csrf": session.csrf},
             status_code=503,
             headers={"Cache-Control": "no-store"},
         )
@@ -182,6 +181,7 @@ async def dashboard(
         name="dashboard.html",
         context={
             "view": view_data(readings, selected_period, now, timezone),
+            "sign_out_csrf": session.csrf,
             "devices": readings.devices,
             "device": readings.selected_device,
             "period": period,
@@ -195,6 +195,7 @@ async def dashboard(
 
 @router.get(
     "/dashboard/conditions",
+    dependencies=[Depends(require_session)],
     response_class=HTMLResponse,
     include_in_schema=False,
     name="dashboard-conditions",

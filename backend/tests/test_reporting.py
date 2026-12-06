@@ -3,6 +3,7 @@ import os
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,6 +14,7 @@ from psycopg import connect
 from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import AsyncConnectionPool
 
+from doghouse.auth import Session, require_session
 from doghouse.dashboard import PERIODS, view_data
 from doghouse.database.dashboard import read_dashboard
 from doghouse.main import app
@@ -106,6 +108,8 @@ def test_reporting_keeps_gaps_and_compares_fresh_readings(
 
     asyncio.run(verify_history())
 
+    session = Session(uuid4(), uuid4(), "test-csrf")
+    monkeypatch.setitem(app.dependency_overrides, require_session, lambda: session)
     with TestClient(app) as client:
         response = client.get(
             "/", params={"device": "reporting-device", "period": "week"}

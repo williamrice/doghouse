@@ -1,7 +1,9 @@
 from psycopg import ProgrammingError
 from psycopg.conninfo import make_conninfo
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MAX_PASSWORD_LENGTH = 128
 
 
 class Settings(BaseSettings):
@@ -18,6 +20,18 @@ class Settings(BaseSettings):
     database_dsn: SecretStr | None = None
     database_password: SecretStr | None = None
     display_timezone: str = "America/New_York"
+    session_secret: SecretStr | None = None
+    session_cookie_secure: bool = True
+    min_password_length: int = Field(default=15, ge=8, le=MAX_PASSWORD_LENGTH)
+
+    @field_validator("session_secret")
+    @classmethod
+    def validate_session_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().encode()) < 32:
+            raise ValueError(
+                "Use a randomly generated session secret of at least 32 bytes"
+            )
+        return value
 
     def require_database_dsn(self) -> str:
         if self.database_dsn is None or not self.database_dsn.get_secret_value():

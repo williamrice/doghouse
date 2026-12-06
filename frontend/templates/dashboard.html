@@ -23,7 +23,10 @@
         <span class="brand-icon" aria-hidden="true"></span>
         <span>Doghouse <span class="wordmark-secondary">Monitor</span></span>
       </a>
-      <span class="topbar-label">Local dashboard</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ sign_out_csrf }}">
+        <button class="sign-out" type="submit">Sign out</button>
+      </form>
     </div>
   </header>
 
