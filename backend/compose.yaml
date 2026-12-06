@@ -1,10 +1,12 @@
+name: doghouse
+
 services:
   db:
     image: postgres:18
     environment:
       POSTGRES_DB: doghouse
       POSTGRES_USER: doghouse
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${DOGHOUSE_DATABASE_PASSWORD:?Set DOGHOUSE_DATABASE_PASSWORD in backend/.env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

@@ -116,8 +116,6 @@ doghouse/
 ├── AGENTS.md
 ├── README.md
 ├── .gitignore
-├── .env.example
-├── compose.yaml
 ├── .github/
 │   └── workflows/
 ├── firmware/
@@ -126,6 +124,8 @@ doghouse/
 │   ├── src/
 │   └── test/
 ├── backend/
+│   ├── .env.example
+│   ├── compose.yaml
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── Dockerfile

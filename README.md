@@ -2,28 +2,30 @@
 
 Doghouse Monitor stores authenticated temperature and humidity readings in PostgreSQL. The [hardware guide](docs/hardware.md) covers the ESP8266 and DHT11 setup.
 
-## Configuration files
+## Local configuration
 
-| Local file | Purpose |
-| --- | --- |
-| `.env` at the repository root | Docker Compose settings, including `POSTGRES_PASSWORD`. Copy [.env.example](.env.example). |
-| `backend/.env` | Backend settings used by the API, Alembic, and the device commands. Copy [backend/.env.example](backend/.env.example). |
-
-Both local files are ignored by Git. The startup script uses `backend/` as its working directory. Run Alembic and device commands from `backend/` as well. Environment variables supplied by the process take precedence over values in the file.
+Copy [backend/.env.example](backend/.env.example) to `backend/.env` and set
+`DOGHOUSE_DATABASE_PASSWORD` to your local database password. This Git-ignored
+file is shared by Docker Compose, the API, the worker, Alembic, and device
+commands. Run direct backend commands from `backend/`; the startup scripts
+change to that directory automatically. Process environment variables take
+precedence over file values.
 
 ## Start local PostgreSQL
 
-Install Docker with Compose. From the repository root, copy `.env.example` to `.env` and set a local development password before starting the database:
+From `backend/`, run:
 
 ```bash
 docker compose up -d --wait db
 ```
 
-Use database `doghouse` and user `doghouse` at `127.0.0.1:5432`. The named volume persists PostgreSQL 18 data across container recreation. Use `docker compose down` to stop the database while retaining the volume.
+Use database `doghouse` and user `doghouse` at `127.0.0.1:5432`. The named
+volume persists PostgreSQL 18 data across container recreation. Run
+`docker compose down` from `backend/` to stop the database and keep its volume.
 
 ### Enable durable telemetry
 
-Copy `backend/.env.example` to `backend/.env`. The included `DOGHOUSE_DATABASE_DSN` points to the local Compose database. Set `DOGHOUSE_DATABASE_PASSWORD` in `backend/.env` to the same value as `POSTGRES_PASSWORD` in the root `.env`.
+The example `DOGHOUSE_DATABASE_DSN` points to the local Compose database.
 
 ```bash
 cd backend
@@ -53,7 +55,7 @@ uv run --locked pytest
 
 The PostgreSQL smoke test runs when `DOGHOUSE_TEST_DATABASE_DSN` points to a fresh, disposable PostgreSQL 18 database. It applies migrations and leaves test rows there. CI supplies a disposable database automatically.
 
-From the repository root, validate Compose with `docker compose --env-file .env.example config --quiet`. The [hardware setup](docs/hardware.md) shows the firmware build command used by CI.
+From `backend/`, validate Compose with `docker compose --env-file .env.example config --quiet`. The [hardware setup](docs/hardware.md) shows the firmware build command used by CI.
 
 ## Collect outdoor weather
 

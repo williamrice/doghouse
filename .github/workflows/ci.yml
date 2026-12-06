@@ -43,7 +43,6 @@ jobs:
             host=127.0.0.1 port=${{ job.services.postgres.ports[5432] }}
             dbname=doghouse_test user=doghouse_test password=ci-only-password
       - run: docker compose --env-file .env.example config --quiet
-        working-directory: .
 
   firmware:
     runs-on: ubuntu-latest
