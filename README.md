@@ -85,3 +85,25 @@ To investigate exhausted jobs, inspect worker logs and query the
 jobs. After resolving the cause, enqueue a replay with
 `./scripts/start-worker.sh --replay JOB_ID`. A completed slot is skipped. A previously uncollected slot
 records the actual time of retrieval.
+
+## Open the dashboard
+
+Apply migrations with `./backend/scripts/run-migration.sh` and start the API.
+For phone access, bind the API to your PC's trusted LAN address:
+
+```bash
+./backend/scripts/start-api.sh --host <PC_LAN_IP>
+```
+
+On your phone, join the same LAN and open `http://<PC_LAN_IP>:8080/`.
+The dashboard uses the existing database and has local LAN access without a
+sign-in. The weather worker can run independently. The browser loads Chart.js and HTMX from jsDelivr. The dashboard's own styles
+and scripts are served by FastAPI.
+
+The 24-hour, 7-day, and 30-day views show temperature and humidity history.
+Current readings refresh once a minute. Missing history intervals stay empty. Temperatures are presented in Fahrenheit and
+times default to Eastern time. Override the time zone with
+`DOGHOUSE_DISPLAY_TIMEZONE` in `backend/.env`. Inside/outside differences
+require fresh readings within 15 minutes of one another. Indoor measurements
+and device receipts become stale after five minutes, and outdoor observations
+become stale after 30 minutes.

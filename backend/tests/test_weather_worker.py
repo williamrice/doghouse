@@ -84,6 +84,6 @@ def test_weather_worker_retries_and_retains_forecast_snapshots(
     assert calls == 3
     with connect(dsn) as conn:
         rows = conn.execute(
-            "SELECT valid_at, temperature_celsius FROM weather_points ORDER BY scheduled_at"
+            "SELECT valid_at, temperature_celsius FROM weather_points WHERE kind = 'forecast' ORDER BY scheduled_at"
         ).fetchall()
     assert rows == [(datetime.fromtimestamp(point["dt"], UTC), 4.5)] * 2

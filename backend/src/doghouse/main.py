@@ -3,14 +3,18 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request, Security
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
 from doghouse.config import Settings
+from doghouse.dashboard import FRONTEND
+from doghouse.dashboard import router as dashboard_router
 from doghouse.database.telemetry import (
     ReadingConflict,
     UnauthorizedDevice,
@@ -28,6 +32,7 @@ max_telemetry_bytes = 4096
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = Settings()
+    app.state.display_timezone = ZoneInfo(settings.display_timezone)
     async with AsyncConnectionPool(
         settings.require_database_dsn(),
         open=False,
@@ -44,6 +49,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Doghouse Monitor", lifespan=lifespan)
+app.mount(
+    "/static",
+    StaticFiles(directory=FRONTEND / "static", check_dir=False),
+    name="dashboard-static",
+)
+app.include_router(dashboard_router)
 
 
 @app.middleware("http")

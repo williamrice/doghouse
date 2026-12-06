@@ -7,6 +7,7 @@ dependencies = [
     "croniter>=7.0.0",
     "fastapi>=0.165.2",
     "httpx>=0.29.0",
+    "jinja2>=3.1.6",
     "procrastinate[alembic]>=3.12.0",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.16.4",

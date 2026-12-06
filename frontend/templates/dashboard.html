@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" hx-history="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="htmx-config" content='{"selfRequestsOnly":true,"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false}'>
+  <title>Doghouse Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('dashboard-static', path='dashboard.css') }}">
+  <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"
+          integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"
+          integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0"
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="{{ url_for('dashboard-static', path='dashboard.js') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#dashboard">Skip to readings</a>
+  <header class="topbar">
+    <div class="shell topbar-content">
+      <a class="wordmark" href="{{ url_for('dashboard') }}">
+        <span class="brand-icon" aria-hidden="true"></span>
+        <span>Doghouse <span class="wordmark-secondary">Monitor</span></span>
+      </a>
+      <span class="topbar-label">Local dashboard</span>
+    </div>
+  </header>
+
+  <main class="shell dashboard" id="dashboard" hx-history="false"
+        hx-boost="true" hx-target="#dashboard" hx-select="#dashboard" hx-swap="outerHTML"
+        hx-push-url="true" hx-sync="#dashboard:replace" tabindex="-1">
+    <div class="page-heading">
+      <div>
+        <h1>Doghouse overview</h1>
+      </div>
+      {% if not unavailable %}
+      <div class="heading-controls">
+        {% if devices|length > 1 %}
+        <form class="device-picker" action="{{ url_for('dashboard') }}" method="get">
+          <input type="hidden" name="period" value="{{ period }}">
+          <label for="device" class="sr-only">Device</label>
+          <select id="device" name="device">
+            {% for name in devices %}<option value="{{ name }}"{% if name == device %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <button type="submit">View</button>
+        </form>
+        {% endif %}
+        <nav class="period-picker" aria-label="History range">
+          {% for key, option in periods.items() %}
+          <a id="range-{{ key }}" href="{{ dashboard_url(key, device) }}"{% if key == period %} aria-current="page"{% endif %}>{{ option.label }}</a>
+          {% endfor %}
+        </nav>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if unavailable %}
+      <section class="panel unavailable" aria-labelledby="unavailable-title">
+        <h2 id="unavailable-title">Readings unavailable</h2>
+        <p>Check that PostgreSQL is running and the database migrations have finished.</p>
+        <a href="{{ url_for('dashboard') }}">Try again</a>
+      </section>
+    {% else %}
+      <p class="request-error" role="alert" hidden>Could not load readings. Try again.</p>
+      {% include "conditions.html" %}
+
+      <section class="chart-grid" aria-label="Reading history">
+        {% for kind, title, unit in [('temperature', 'Temperature history', '°F'), ('humidity', 'Humidity history', '%')] %}
+          {% set available = view.chart.indoor[kind]|reject('none')|list or view.chart.outdoor[kind]|reject('none')|list %}
+          <article class="panel history-panel">
+            <header class="panel-heading">
+              <div><h2>{{ title }}</h2><p>{{ selected_period.label }} · {{ selected_period.interval_label }} averages</p></div>
+              <div class="legend" aria-label="Chart series">
+                <span><i class="legend-line indoor" aria-hidden="true"></i>Inside</span>
+                <span><i class="legend-line outdoor" aria-hidden="true"></i>Outside</span>
+              </div>
+            </header>
+            {% if available %}
+              <div class="plot" hidden>
+                <canvas data-chart="{{ kind }}" role="img" aria-label="{{ title }}. Readings are available in the chart data table."></canvas>
+              </div>
+              <details class="chart-data">
+                <summary>View chart data</summary>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="{{ title }} data">
+                  <table>
+                    <thead><tr><th scope="col">Interval start</th><th scope="col">Inside {{ unit }}</th><th scope="col">Outside {{ unit }}</th></tr></thead>
+                    <tbody>
+                      {% for label in view.chart.labels %}
+                        {% set index = loop.index0 %}
+                        {% set inside = view.chart.indoor[kind][index] %}
+                        {% set outside = view.chart.outdoor[kind][index] %}
+                        <tr><th scope="row">{{ label }}</th><td>{{ '%.1f'|format(inside) if inside is not none else '—' }}</td><td>{{ '%.1f'|format(outside) if outside is not none else '—' }}</td></tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            {% else %}
+              <div class="empty-chart"><p>No {{ kind }} observations in this range.</p></div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </section>
+
+      <div class="summary-grid">
+        <section class="panel summary" aria-labelledby="stats-title">
+          <header class="panel-heading"><div><h2 id="stats-title">Temperature summary</h2><p>{{ selected_period.label }} · °F</p></div></header>
+          <table class="summary-table">
+            <thead><tr><th scope="col">Location</th><th scope="col">Low</th><th scope="col">Average</th><th scope="col">High</th></tr></thead>
+            <tbody>
+            {% for label, stats in view.stats.items() %}
+            <tr><th scope="row">{{ label }}</th>{% for value in stats %}<td>{{ '%.1f'|format(value) if value is not none else '—' }}</td>{% endfor %}</tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </section>
+      </div>
+      <template data-chart-data>{{ view.chart|tojson }}</template>
+    {% endif %}
+  </main>
+</body>
+</html>

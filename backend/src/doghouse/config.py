@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     database_dsn: SecretStr | None = None
     database_password: SecretStr | None = None
+    display_timezone: str = "America/New_York"
 
     def require_database_dsn(self) -> str:
         if self.database_dsn is None or not self.database_dsn.get_secret_value():

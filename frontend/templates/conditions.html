@@ -1,0 +1,63 @@
+  {% macro reading(value, unit, signed=false) -%}
+    {% if value is not none %}
+      <span class="reading-value">{{ '%+.1f'|format(value) if signed else '%.1f'|format(value) }}</span><span class="reading-unit">{{ unit }}</span>
+    {% else %}
+      <span class="reading-empty">Unavailable</span>
+    {% endif %}
+  {%- endmacro %}
+
+  {% macro freshness(age, fresh, available) -%}
+    <span class="freshness"><span class="dot {{ 'dot-fresh' if fresh else 'dot-stale' if available else '' }}" aria-hidden="true"></span>
+    {% if available and not fresh and age != 'Time unknown' %}Stale · {% endif %}{{ age }}</span>
+  {%- endmacro %}
+
+<section id="current-readings" aria-label="Current readings"
+         hx-get="{{ url_for('dashboard-conditions').include_query_params(device=device) if device else url_for('dashboard-conditions') }}"
+         hx-trigger="every 60s" hx-target="this" hx-select="#current-readings"
+         hx-swap="outerHTML" hx-sync="#dashboard:drop" hx-push-url="false">
+  <div class="station">
+    <p class="device-line">
+      {% if device %}
+      <span class="device-name">{{ device }}</span>
+      <span class="status {{ 'status-online' if view.online else 'status-offline' }}"><span class="dot" aria-hidden="true"></span>{{ 'Online' if view.online else 'Offline' }}</span>
+      {% else %}
+      <span>No sensor registered</span>
+      {% endif %}
+    </p>
+    <p class="last-receipt">Last reading
+      {% if view.last_seen %}
+      <time datetime="{{ view.last_seen.isoformat() }}" title="{{ view.last_seen.strftime('%b %d, %I:%M:%S %p %Z') }}">{{ view.last_seen.strftime('%b %d, %I:%M:%S %p %Z') }}</time>
+      {% else %}<span>Unavailable</span>{% endif %}
+    </p>
+  </div>
+      <div class="readings">
+        <article class="metric metric-primary">
+          <h2>Inside temperature</h2>
+          <p class="reading">{{ reading(view.indoor_temp, '°F') }}</p>
+          {{ freshness(view.indoor_age, view.indoor_fresh, view.indoor_temp is not none) }}
+        </article>
+        <article class="metric">
+          <h2>Outside temperature</h2>
+          <p class="reading">{{ reading(view.outdoor_temp, '°F') }}</p>
+          {{ freshness(view.outdoor_age, view.outdoor_fresh, view.outdoor_temp is not none) }}
+          {% if view.conditions %}<p class="conditions">{{ view.conditions }}</p>{% endif %}
+        </article>
+        <article class="metric">
+          <h2>Inside humidity</h2>
+          <p class="reading">{{ reading(view.indoor_humidity, '%') }}</p>
+          {{ freshness(view.indoor_age, view.indoor_fresh, view.indoor_humidity is not none) }}
+          {% if view.outdoor_humidity is not none %}<p class="conditions">Outside {{ view.outdoor_humidity }}%</p>{% endif %}
+        </article>
+        <article class="metric">
+          <h2>Inside vs. outside</h2>
+          <p class="reading">{{ reading(view.difference, '°F', true) }}</p>
+          <p class="metric-note">
+            {% if view.difference is none %}Needs fresh readings within 15 min
+            {% elif view.difference > 0 %}Warmer inside
+            {% elif view.difference < 0 %}Cooler inside
+            {% else %}Same temperature{% endif %}
+          </p>
+        </article>
+      </div>
+
+</section>
