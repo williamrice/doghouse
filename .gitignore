@@ -1,0 +1,19 @@
+# PlatformIO
+.pio/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+secrets.h
+.env
+.env.*
+!.env.example
+
+# Editors
+.vscode/
+.idea/
