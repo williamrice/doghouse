@@ -1,7 +1,11 @@
 #include <Arduino.h>
 #include <DHT.h>
 #include <ESP8266WiFi.h>
+#ifdef DOGHOUSE_BUILD_WITH_PLACEHOLDERS
+#include "secrets.example.h"
+#else
 #include "secrets.h"
+#endif
 #include <ESP8266HTTPClient.h>
 #include <WiFiClient.h>
 
@@ -36,7 +40,7 @@ void setup()
   Serial.print("IP address: ");
   Serial.println(WiFi.localIP());
 
-  Serial.printf("Signal strength: %ld dBm\n", WiFi.RSSI());
+  Serial.printf("Signal strength: %d dBm\n", static_cast<int>(WiFi.RSSI()));
 }
 
 void loop()

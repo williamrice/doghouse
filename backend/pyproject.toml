@@ -1,8 +1,24 @@
 [project]
-name = "backend"
+name = "doghouse"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.165.2",
     "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]

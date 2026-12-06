@@ -731,17 +731,17 @@ Do not invent delivery deadlines without owner approval.
 1. Inspect current repository status.
 2. Review the relevant issue and acceptance criteria.
 3. Identify applicable instructions in AGENTS.md.
-4. Create or use an appropriate feature branch.
+4. During rapid prototyping, work on `main` when authorized. After the first release, create or use an appropriate feature branch.
 5. Implement the smallest coherent solution.
 6. Add or update tests.
 7. Run applicable quality checks.
 8. Review the diff for correctness and security.
 9. Update relevant documentation.
 10. Commit with a descriptive message.
-11. Create a pull request linked to the issue.
+11. For feature branches, create a pull request linked to the issue.
 12. Update issue and GitHub Project status.
 
-Prefer reviewed pull requests over direct pushes to main.
+After the first release, prefer reviewed pull requests over direct pushes to `main`.
 
 Do not merge pull requests, force-push, rewrite history, modify branch protection, or change repository visibility without authorization.
 

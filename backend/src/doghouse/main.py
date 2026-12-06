@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
@@ -14,7 +14,7 @@ class TelemetryReading(BaseModel):
 
 
 @app.post("/api/v1/telemetry")
-def receive_telemetry(reading: TelemetryReading):
+def receive_telemetry(reading: TelemetryReading) -> dict[str, bool]:
     fahrenheit = reading.temperature_celsius * 1.8 + 32
 
     print(
