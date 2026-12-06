@@ -28,7 +28,7 @@ namespace
 {
 constexpr uint8_t SENSOR_PIN = D2;
 constexpr uint8_t SENSOR_TYPE = DOGHOUSE_SENSOR_TYPE;
-constexpr char FIRMWARE_VERSION[] = "0.2.0";
+constexpr char FIRMWARE_VERSION[] = "0.2.1";
 constexpr const char *SENSOR_MODEL = SENSOR_TYPE == DHT11 ? "DHT11" : "DHT22";
 constexpr uint32_t SAMPLE_INTERVAL_MS = DOGHOUSE_SAMPLE_INTERVAL_MS;
 constexpr uint32_t WIFI_ATTEMPT_MS = 15000;
@@ -37,7 +37,6 @@ constexpr uint32_t MAX_RETRY_MS = 60000;
 constexpr uint32_t SEND_SPACING_MS = 1000;
 constexpr uint16_t HTTP_TIMEOUT_MS = 5000;
 constexpr uint8_t QUEUE_CAPACITY = 16;
-constexpr char ACCEPTANCE_BODY[] = "{\"accepted\":true}";
 
 static_assert(SENSOR_TYPE == DHT11 || SENSOR_TYPE == DHT22, "Select DHT11 or DHT22");
 static_assert(SAMPLE_INTERVAL_MS >= 2000, "DHT sensors require at least two seconds between samples");
@@ -241,42 +240,6 @@ void collectReading()
   Serial.printf("Queued %s, pending=%u\n", reading.id, static_cast<unsigned>(queueSize));
 }
 
-bool readAcceptance(HTTPClient &http)
-{
-  constexpr size_t BODY_LENGTH = sizeof(ACCEPTANCE_BODY) - 1;
-  if (http.getSize() != static_cast<int>(BODY_LENGTH))
-  {
-    return false;
-  }
-
-  WiFiClient *stream = http.getStreamPtr();
-  if (stream == nullptr)
-  {
-    return false;
-  }
-  const uint32_t startedAt = millis();
-  size_t read = 0;
-  while (read < BODY_LENGTH && millis() - startedAt < HTTP_TIMEOUT_MS)
-  {
-    const int character = stream->read();
-    if (character < 0)
-    {
-      if (!stream->connected())
-      {
-        return false;
-      }
-      delay(1);
-      continue;
-    }
-    if (character != ACCEPTANCE_BODY[read])
-    {
-      return false;
-    }
-    ++read;
-  }
-  return read == BODY_LENGTH;
-}
-
 bool sendReading(const Reading &reading)
 {
   WiFiClient client;
@@ -295,7 +258,8 @@ bool sendReading(const Reading &reading)
   http.addHeader("Authorization", String("Bearer ") + DEVICE_AUTH_TOKEN);
 
   const int status = http.POST(reinterpret_cast<const uint8_t *>(reading.payload), reading.length);
-  const bool accepted = status == HTTP_CODE_OK && readAcceptance(http);
+  // The telemetry API returns 200 only after committing the reading or confirming a duplicate.
+  const bool accepted = status == HTTP_CODE_OK;
   http.end();
 
   if (!accepted)

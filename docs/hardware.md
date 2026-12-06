@@ -38,6 +38,6 @@ PLATFORMIO_BUILD_FLAGS="-D DOGHOUSE_BUILD_WITH_PLACEHOLDERS" pio run -e nodemcuv
 
 For the outage check, leave the ESP8266 powered and stop the API until the serial monitor reports an unconfirmed reading. Restart the API and look for `Accepted` with the same reading ID.
 
-The firmware uses a five-second HTTP idle timeout and caps the acknowledgment-body read at five seconds.
+The firmware uses a five-second HTTP idle timeout. An HTTP 200 from the telemetry endpoint acknowledges a committed reading or an identical retry. Connection failures and other statuses leave the reading queued.
 
 The device retains up to 16 pending readings in RAM. When the queue fills, it drops the oldest pending reading and logs the reading ID and total dropped count. Restarting the device clears the queue. Readings taken before NTP sync retain an unknown measurement time even when uploaded later. The API records receipt time independently.
