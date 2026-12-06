@@ -470,7 +470,7 @@ Treat accidental credential exposure as a credential rotation incident.
 - Separate migration privileges where appropriate.
 - Minimize container dependencies.
 - Use narrowly scoped GitHub Actions permissions.
-- Pin and verify third-party CI actions.
+- Use verified release version tags for third-party CI actions and Docker images. Avoid commit SHAs and image digests.
 - Never expose production secrets to untrusted pull request workflows.
 - Audit dependencies and container images for vulnerabilities.
 - Document and remediate applicable security findings.
