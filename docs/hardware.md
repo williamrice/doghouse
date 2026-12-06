@@ -21,7 +21,7 @@ Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installatio
 From the repository root, start the migrated backend on your PC's LAN address:
 
 ```bash
-./backend/scripts/start.sh --host <PC_LAN_IP>
+./backend/scripts/start-api.sh --host <PC_LAN_IP>
 ```
 
 The ESP8266 sends its device token over plain HTTP. Keep this endpoint on your trusted LAN.

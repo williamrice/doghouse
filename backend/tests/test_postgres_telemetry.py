@@ -31,7 +31,7 @@ def test_postgres_telemetry_contract(monkeypatch: pytest.MonkeyPatch) -> None:
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 503
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")
         assert client.get("/health/ready").status_code == 200
 
         token = subprocess.check_output(

@@ -27,9 +27,9 @@ Copy `backend/.env.example` to `backend/.env`. The included `DOGHOUSE_DATABASE_D
 
 ```bash
 cd backend
-uv run --locked alembic upgrade head
+./scripts/run-migration.sh
 uv run --locked python -m doghouse.devices register doghouse-01
-./scripts/start.sh
+./scripts/start-api.sh
 ```
 
 The registration command prints the device token once. Copy it directly into private device configuration. Use the same command with `rotate` to replace the token or `revoke` to disable it. The registry retains device and reading history after revocation.
@@ -54,3 +54,34 @@ uv run --locked pytest
 The PostgreSQL smoke test runs when `DOGHOUSE_TEST_DATABASE_DSN` points to a fresh, disposable PostgreSQL 18 database. It applies migrations and leaves test rows there. CI supplies a disposable database automatically.
 
 From the repository root, validate Compose with `docker compose --env-file .env.example config --quiet`. The [hardware setup](docs/hardware.md) shows the firmware build command used by CI.
+
+## Collect outdoor weather
+
+Set `DOGHOUSE_OPENWEATHER_API_KEY`, `DOGHOUSE_WEATHER_LATITUDE`, and
+`DOGHOUSE_WEATHER_LONGITUDE` in the ignored `backend/.env`. From `backend/`,
+apply both migration branches with `./scripts/run-migration.sh`, then
+run the independent worker:
+
+```bash
+./scripts/start-worker.sh
+```
+
+The worker uses OpenWeather's free current conditions and five-day, three-hour
+forecast endpoints. Its schedules default to every five minutes and hourly,
+respectively. Override them with UTC cron expressions in
+`DOGHOUSE_WEATHER_CURRENT_CRON` and `DOGHOUSE_WEATHER_FORECAST_CRON`. Each
+forecast collection keeps the retrieval time and the validity time of each
+forecast point.
+
+Each attempt counts toward a PostgreSQL-backed daily limit, including retries.
+The default limit is 1,600 Doghouse requests per UTC day. The default schedules
+use 312 before retries, plus 96 from one continuously running Waybar instance.
+Set a lower `DOGHOUSE_WEATHER_DAILY_CALL_LIMIT` if other clients or your account
+limit require it. The worker honors provider cooldowns and requeues jobs
+abandoned by stalled workers.
+
+To investigate exhausted jobs, inspect worker logs and query the
+`procrastinate_jobs` table for failed `weather.current` or `weather.forecast`
+jobs. After resolving the cause, enqueue a replay with
+`./scripts/start-worker.sh --replay JOB_ID`. A completed slot is skipped. A previously uncollected slot
+records the actual time of retrieval.
