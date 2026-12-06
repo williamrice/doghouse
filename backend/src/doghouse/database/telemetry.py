@@ -1,6 +1,7 @@
 from datetime import datetime
 from hashlib import sha256
 from hmac import compare_digest
+from typing import Literal
 
 from psycopg import AsyncConnection, IsolationLevel
 from psycopg_pool import AsyncConnectionPool
@@ -34,8 +35,8 @@ async def store_reading(
     reading: TelemetryReading,
     token: str,
     received_at: datetime,
-) -> None:
-    """Authorize and commit a reading or accept an identical replay atomically."""
+) -> Literal["stored", "duplicate"]:
+    """Commit a new reading or identify an identical replay in one transaction."""
     values = (
         reading.sensor_model,
         reading.measured_at,
@@ -71,7 +72,7 @@ async def store_reading(
             (*key, *values, received_at),
         )
         if await cursor.fetchone() is not None:
-            return
+            return "stored"
 
         # Under READ COMMITTED this new statement sees the winner of a concurrent insert.
         cursor = await conn.execute(
@@ -84,3 +85,4 @@ async def store_reading(
         )
         if await cursor.fetchone() != values:
             raise ReadingConflict
+        return "duplicate"

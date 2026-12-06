@@ -2,6 +2,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -23,7 +24,7 @@ from doghouse.database.telemetry import (
 )
 from doghouse.telemetry import TelemetryReading
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.doghouse")
 bearer_token = HTTPBearer(auto_error=False)
 database_errors = (Error, PoolTimeout, TooManyRequests)
 max_telemetry_bytes = 4096
@@ -61,21 +62,29 @@ app.include_router(dashboard_router)
 async def limit_telemetry_body(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    if request.method == "POST" and request.url.path.rstrip("/") == "/api/v1/telemetry":
+    is_telemetry = (
+        request.method == "POST" and request.url.path.rstrip("/") == "/api/v1/telemetry"
+    )
+    if is_telemetry:
         content_length = request.headers.get("content-length", "")
         if (
             "transfer-encoding" in request.headers
             or not content_length.isascii()
             or not content_length.isdecimal()
         ):
+            logger.warning("event=telemetry.rejected reason=invalid_content_length")
             return JSONResponse(
                 {"detail": "A valid Content-Length is required"}, status_code=411
             )
         if len(content_length) > 10 or int(content_length) > max_telemetry_bytes:
+            logger.warning("event=telemetry.rejected reason=body_too_large")
             return JSONResponse(
                 {"detail": "Telemetry body is too large"}, status_code=413
             )
-    return await call_next(request)
+    response = await call_next(request)
+    if is_telemetry and response.status_code == 422:
+        logger.warning("event=telemetry.rejected reason=invalid_payload")
+    return response
 
 
 @app.get("/health/live")
@@ -123,21 +132,50 @@ async def receive_telemetry(
     pool: AsyncConnectionPool = request.app.state.pool
     received_at = datetime.now(UTC)
     if credentials is None:
+        logger.warning("event=telemetry.rejected reason=missing_credentials")
         raise unauthorized()
+    started = perf_counter()
     try:
-        await store_reading(pool, reading, credentials.credentials, received_at)
+        result = await store_reading(
+            pool, reading, credentials.credentials, received_at
+        )
     except UnauthorizedDevice as exc:
+        logger.warning("event=telemetry.rejected reason=invalid_credentials")
         raise unauthorized() from exc
     except ReadingConflict as exc:
+        logger.warning(
+            "event=telemetry.rejected reason=reading_conflict device=%s reading_id=%s",
+            reading.device_id,
+            reading.reading_id,
+        )
         raise HTTPException(
             status_code=409, detail="Reading ID already exists with different data"
         ) from exc
     except database_errors as exc:
-        logger.warning("Telemetry storage unavailable (%s)", type(exc).__name__)
+        logger.warning(
+            "event=telemetry.storage_unavailable received_at=%s error=%s storage_ms=%.1f",
+            received_at.isoformat(),
+            type(exc).__name__,
+            (perf_counter() - started) * 1000,
+        )
         raise HTTPException(
             status_code=503, detail="Telemetry storage unavailable"
         ) from exc
 
+    delay = (
+        f"{(received_at - reading.measured_at).total_seconds():.1f}"
+        if reading.measured_at is not None
+        else "unknown"
+    )
+    logger.info(
+        "event=telemetry.%s device=%s reading_id=%s upload_delay_s=%s storage_ms=%.1f received_at=%s",
+        result,
+        reading.device_id,
+        reading.reading_id,
+        delay,
+        (perf_counter() - started) * 1000,
+        received_at.isoformat(),
+    )
     return {"accepted": True}
 
 

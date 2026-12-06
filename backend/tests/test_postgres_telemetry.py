@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 import sys
@@ -15,7 +16,10 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from doghouse.main import app
 
 
-def test_postgres_telemetry_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_postgres_telemetry_contract(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error.doghouse")
     dsn = os.environ.get("DOGHOUSE_TEST_DATABASE_DSN")
     if not dsn:
         pytest.skip(
@@ -119,3 +123,15 @@ def test_postgres_telemetry_contract(monkeypatch: pytest.MonkeyPatch) -> None:
             capture_output=True,
         )
         assert client.post(endpoint, json=payload, headers=headers).status_code == 401
+
+        assert (
+            "event=telemetry.stored device=synthetic-device reading_id=boot-1-reading-1"
+            in caplog.text
+        )
+        assert (
+            "event=telemetry.duplicate device=synthetic-device reading_id=boot-1-reading-1"
+            in caplog.text
+        )
+        assert "reading_id=boot-1-reading-2 upload_delay_s=unknown" in caplog.text
+        assert "reason=reading_conflict" in caplog.text
+        assert token not in caplog.text

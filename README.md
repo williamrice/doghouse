@@ -107,3 +107,13 @@ times default to Eastern time. Override the time zone with
 require fresh readings within 15 minutes of one another. Indoor measurements
 and device receipts become stale after five minutes, and outdoor observations
 become stale after 30 minutes.
+
+
+## Read telemetry logs
+
+The API logs new readings and duplicate retries with the same reading ID shown
+in the ESP8266 serial monitor. `upload_delay_s` is the time between measurement
+and receipt. It displays `unknown` when the device had no timestamp.
+`storage_ms` measures the database operation, including pool acquisition and
+commit on success. Rejected requests and storage failures log a reason without
+logging device tokens, request bodies, or measurements.
