@@ -103,6 +103,7 @@ def test_household_sign_in_and_revocation(monkeypatch: pytest.MonkeyPatch) -> No
             attribute in session_cookie
             for attribute in ("Secure", "HttpOnly", "SameSite=lax")
         )
+        assert "Max-Age=86400" in session_cookie
         token = client.cookies.get(cookie)
         assert token
         dashboard = client.get("/")
@@ -136,6 +137,7 @@ def test_household_sign_in_and_revocation(monkeypatch: pytest.MonkeyPatch) -> No
         claims = jwt.decode(
             active_token, secret, algorithms=["HS256"], audience="doghouse-dashboard"
         )
+        assert claims["exp"] - claims["iat"] == 86400
         client.cookies.clear()
         forged = jwt.encode(
             claims, "another-synthetic-secret-0123456789", algorithm="HS256"

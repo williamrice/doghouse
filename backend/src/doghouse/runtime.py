@@ -14,6 +14,8 @@ from doghouse.database.telemetry import configure_connection
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = Settings()
     app.state.display_timezone = ZoneInfo(settings.display_timezone)
+    app.state.display_device_id = settings.display_device_id
+    app.state.display_read_token = settings.display_read_token
     app.state.dashboard_auth = await configure_auth(
         settings.session_secret.get_secret_value() if settings.session_secret else None,
         settings.session_cookie_secure,

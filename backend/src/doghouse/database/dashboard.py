@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from psycopg import AsyncConnection
 from psycopg.rows import class_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -89,6 +90,36 @@ HISTORY_QUERY = """
 """
 
 
+async def read_current_indoor(
+    conn: AsyncConnection, device_id: str | None, end: datetime
+) -> tuple[IndoorReading | None, datetime | None]:
+    """Read the latest usable sample and most recent receipt for this exact device."""
+    async with conn.cursor(row_factory=class_row(IndoorReading)) as indoor_cursor:
+        await indoor_cursor.execute(
+            """
+            SELECT temperature_celsius AS temperature, humidity_percent AS humidity,
+                   measured_at, received_at
+            FROM sensor_readings WHERE device_id = %s
+            ORDER BY received_at DESC LIMIT 1
+            """,
+            (device_id,),
+        )
+        last_received = await indoor_cursor.fetchone()
+        await indoor_cursor.execute(
+            """
+            SELECT temperature_celsius AS temperature, humidity_percent AS humidity,
+                   measured_at, received_at
+            FROM sensor_readings WHERE device_id = %s AND measured_at <= %s
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (device_id, end),
+        )
+        indoor = await indoor_cursor.fetchone()
+        if indoor is None and last_received and last_received.measured_at is None:
+            indoor = last_received
+    return indoor, last_received.received_at if last_received else None
+
+
 async def read_dashboard(
     pool: AsyncConnectionPool,
     device_id: str | None,
@@ -109,29 +140,7 @@ async def read_dashboard(
         devices = [row[0] for row in await cursor.fetchall()]
         selected = device_id if device_id in devices else next(iter(devices), None)
 
-        async with conn.cursor(row_factory=class_row(IndoorReading)) as indoor_cursor:
-            await indoor_cursor.execute(
-                """
-                SELECT temperature_celsius AS temperature, humidity_percent AS humidity,
-                       measured_at, received_at
-                FROM sensor_readings WHERE device_id = %s
-                ORDER BY received_at DESC LIMIT 1
-                """,
-                (selected,),
-            )
-            last_received = await indoor_cursor.fetchone()
-            await indoor_cursor.execute(
-                """
-                SELECT temperature_celsius AS temperature, humidity_percent AS humidity,
-                       measured_at, received_at
-                FROM sensor_readings WHERE device_id = %s AND measured_at <= %s
-                ORDER BY measured_at DESC LIMIT 1
-                """,
-                (selected, end),
-            )
-            indoor = await indoor_cursor.fetchone()
-            if indoor is None and last_received and last_received.measured_at is None:
-                indoor = last_received
+        indoor, last_seen = await read_current_indoor(conn, selected, end)
 
         async with conn.cursor(row_factory=class_row(WeatherReading)) as weather_cursor:
             await weather_cursor.execute(
@@ -165,7 +174,7 @@ async def read_dashboard(
         devices,
         selected,
         indoor,
-        last_received.received_at if last_received else None,
+        last_seen,
         outdoor,
         history,
     )

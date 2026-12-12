@@ -106,7 +106,7 @@ uv run --locked python -m doghouse.accounts create-user household
 Both commands prompt for passwords. The default minimum is 15 characters and
 the maximum is 128. For local testing, set `DOGHOUSE_MIN_PASSWORD_LENGTH=8`
 in `backend/.env`. Re-running the admin seed preserves the existing account and password. The dashboard has
-no public signup. A session lasts one hour, and sign-out invalidates it
+no public signup. A session lasts 24 hours, and sign-out invalidates it
 immediately. ESP8266 telemetry still uses its device token.
 
 When deploying behind Caddy, expose the dashboard routes, `GET /login`, and
@@ -152,3 +152,6 @@ A pushed `vMAJOR.MINOR.PATCH` tag triggers CI and publishes a versioned Linux
 AMD64 image to the private GitHub Container Registry. See the
 [server release and Warhome handoff](docs/deployment.md) for local image checks
 and deployment details.
+
+The optional [ESP32 display](display/README.md) reads indoor temperature and
+humidity from the dashboard service.
