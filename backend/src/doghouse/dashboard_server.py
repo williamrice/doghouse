@@ -3,6 +3,7 @@ from psycopg import Error
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
 from doghouse.dashboard import install_dashboard
+from doghouse.display_api import router as display_router
 from doghouse.runtime import lifespan
 
 app = FastAPI(
@@ -13,6 +14,7 @@ app = FastAPI(
     openapi_url=None,
 )
 install_dashboard(app)
+app.include_router(display_router)
 
 
 @app.get("/health/ready")

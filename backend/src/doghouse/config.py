@@ -1,9 +1,12 @@
 from pathlib import Path
+from re import fullmatch
 
 from psycopg import ProgrammingError
 from psycopg.conninfo import make_conninfo
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from doghouse.telemetry import Identifier
 
 MAX_PASSWORD_LENGTH = 128
 CONTAINER_SECRETS = Path("/run/secrets")
@@ -24,6 +27,8 @@ class Settings(BaseSettings):
     database_dsn: SecretStr | None = None
     database_password: SecretStr | None = None
     display_timezone: str = "America/New_York"
+    display_device_id: Identifier = "doghouse-01"
+    display_read_token: SecretStr | None = None
     session_secret: SecretStr | None = None
     session_cookie_secure: bool = True
     min_password_length: int = Field(default=15, ge=8, le=MAX_PASSWORD_LENGTH)
@@ -35,6 +40,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Use a randomly generated session secret of at least 32 bytes"
             )
+        return value
+
+    @field_validator("display_read_token")
+    @classmethod
+    def validate_display_read_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not fullmatch(
+            r"[0-9a-f]{64}", value.get_secret_value()
+        ):
+            raise ValueError("Generate the display token with openssl rand -hex 32")
         return value
 
     def require_database_dsn(self) -> str:

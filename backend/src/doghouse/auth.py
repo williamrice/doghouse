@@ -28,7 +28,7 @@ from doghouse.web_templates import templates
 router = APIRouter()
 JWT_ISSUER = "doghouse"
 JWT_AUDIENCE = "doghouse-dashboard"
-SESSION_AGE = timedelta(hours=1)
+SESSION_AGE = timedelta(hours=24)
 LOGIN_CSRF_AGE = 900
 MAX_FORM_BYTES = 4096
 NO_STORE = {"Cache-Control": "no-store"}

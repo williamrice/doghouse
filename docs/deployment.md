@@ -113,3 +113,11 @@ stores weather. Follow Warhome's backup and restore procedures for schema
 changes. For image-only rollback, select the prior compatible version tag
 in the infra Compose file. Review migration compatibility before rolling
 back an image against a changed database.
+
+## Optional physical display
+
+When enabling a display, mount `DOGHOUSE_DISPLAY_READ_TOKEN` only on the
+dashboard service. Set `DOGHOUSE_DISPLAY_DEVICE_ID` if it differs from
+`doghouse-01`. Add only `GET /api/v1/display/<configured-device-id>` to the
+Caddy allowlist and forward its Authorization header. The route uses its own
+read-only bearer token. See [display configuration](../display/README.md).
